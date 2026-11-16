@@ -125,16 +125,29 @@ export function detectOutsVsHand(
   board: readonly Card[],
   dead: readonly Card[] = [],
 ): OutsResult {
-  if (hero.length !== 2 || villain.length !== 2) throw new Error('hands must have two cards');
+  return detectOutsVsHands(hero, [villain], board, dead);
+}
+
+/**
+ * Multiway: cards that, dealt next, put hero strictly ahead of every villain.
+ * Every villain's cards are removed from the unseen deck.
+ */
+export function detectOutsVsHands(
+  hero: readonly Card[],
+  villains: readonly (readonly Card[])[],
+  board: readonly Card[],
+  dead: readonly Card[] = [],
+): OutsResult {
+  if (hero.length !== 2 || villains.length === 0 || villains.some((v) => v.length !== 2)) throw new Error('hands must have two cards');
   if (board.length < 3 || board.length > 4) throw new Error('out detection needs a flop or turn board');
-  assertDistinct([...hero, ...villain, ...board, ...dead], 'out detection');
-  const candidates = remainingDeck([...hero, ...villain, ...board, ...dead]);
+  const known = [...hero, ...villains.flat(), ...board, ...dead];
+  assertDistinct(known, 'out detection');
+  const candidates = remainingDeck(known);
   const outs: Card[] = [];
   const nonOuts: Card[] = [];
   for (const c of candidates) {
     const h = evaluate([...hero, ...board, c]);
-    const v = evaluate([...villain, ...board, c]);
-    if (h > v) outs.push(c);
+    if (villains.every((v) => h > evaluate([...v, ...board, c]))) outs.push(c);
     else nonOuts.push(c);
   }
   return { outs, count: outs.length, unseen: candidates.length, nonOuts };
@@ -143,4 +156,9 @@ export function detectOutsVsHand(
 /** Is hero currently ahead of villain on this board? */
 export function heroAhead(hero: readonly Card[], villain: readonly Card[], board: readonly Card[]): boolean {
   return evaluate([...hero, ...board]) > evaluate([...villain, ...board]);
+}
+
+/** Is hero currently strictly ahead of every villain on this board? */
+export function heroAheadOfAll(hero: readonly Card[], villains: readonly (readonly Card[])[], board: readonly Card[]): boolean {
+  return villains.every((v) => heroAhead(hero, v, board));
 }

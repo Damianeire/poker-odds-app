@@ -8,6 +8,8 @@ import {
   outProbabilities,
   detectOutsToCategory,
   detectOutsVsHand,
+  detectOutsVsHands,
+  heroAheadOfAll,
   discountOuts,
   unseenCount,
   heroAhead,
@@ -136,6 +138,50 @@ describe('automatic out detection', () => {
     // Overcards against a lower pair: aces and kings both win.
     const r = detectOutsVsHand(parseCards('As Kd'), parseCards('7h 7c'), parseCards('Qh 8c 2d'));
     expect(r.count).toBe(6);
+  });
+
+  it('multiway outs with one villain match the heads-up count', () => {
+    const hero = parseCards('Ah 7h');
+    const villain = parseCards('Kc Kd');
+    const board = parseCards('Kh 9h 2c');
+    const hu = detectOutsVsHand(hero, villain, board);
+    const mw = detectOutsVsHands(hero, [villain], board);
+    expect(mw.count).toBe(hu.count);
+    expect(formatCards(mw.outs)).toBe(formatCards(hu.outs));
+  });
+
+  it('multiway outs are the cards that beat every villain, with all villain cards removed', () => {
+    // Flush draw against a set and an overpair: a heart beats the overpair but not a board-pairing heart against the set.
+    const hero = parseCards('Ah 7h');
+    const v1 = parseCards('Kc Kd');
+    const v2 = parseCards('Qs Qc');
+    const board = parseCards('Kh 9h 2c');
+    const both = detectOutsVsHands(hero, [v1, v2], board);
+    const vs1 = new Set(detectOutsVsHand(hero, v1, board, v2).outs);
+    const vs2 = new Set(detectOutsVsHand(hero, v2, board, v1).outs);
+    const intersection = [...vs1].filter((c) => vs2.has(c));
+    expect(both.count).toBe(intersection.length);
+    expect(new Set(both.outs)).toEqual(new Set(intersection));
+    expect(both.unseen).toBe(43);
+    expect(both.outs.length + both.nonOuts.length).toBe(both.unseen);
+  });
+
+  it('adding an opponent never adds outs', () => {
+    const hero = parseCards('Jh Th');
+    const board = parseCards('9h 8c 2d');
+    const v1 = parseCards('Ac Ad');
+    const v2 = parseCards('9c 9d');
+    const one = detectOutsVsHands(hero, [v1], board, v2);
+    const two = detectOutsVsHands(hero, [v1, v2], board);
+    expect(two.count).toBeLessThanOrEqual(one.count);
+    for (const c of two.outs) expect(one.outs).toContain(c);
+  });
+
+  it('hero is ahead of all only when ahead of each', () => {
+    const hero = parseCards('Ac Ad');
+    const board = parseCards('Kh 9h 2c');
+    expect(heroAheadOfAll(hero, [parseCards('Qs Qc'), parseCards('Jh Th')], board)).toBe(true);
+    expect(heroAheadOfAll(hero, [parseCards('Qs Qc'), parseCards('Ks Kd')], board)).toBe(false);
   });
 
   it('candidates cover the whole unseen deck', () => {

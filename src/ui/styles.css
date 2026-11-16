@@ -136,6 +136,13 @@ body.four-colour .card.suit-s { color: #111; }
 .sandbox-inputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .sandbox-inputs input { font-family: var(--mono); }
 .sandbox-cards { margin-bottom: 16px; }
+.sandbox-list { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; }
+.sandbox-list legend { color: var(--fg-muted); font-size: 13px; padding: 0 4px; }
+.sandbox-list .muted { margin: 0; font-size: 13px; }
+.sandbox-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; width: 100%; }
+.sandbox-row label { min-width: 0; }
+.sandbox-row label.grow { flex: 1 1 180px; }
+.sandbox-row label.grow input { width: 100%; }
 .now { color: var(--fg-muted); font-size: 14px; margin: 6px 0 0; }
 .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
 .panel { background: var(--bg-2); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }

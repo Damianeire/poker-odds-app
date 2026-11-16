@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { parseCards, formatCards, type Card } from '../engine/cards';
 import { evaluate, describeScore, Category } from '../engine/evaluator';
-import { detectOutsToCategory, detectOutsVsHand, outProbabilities, heroAhead } from '../engine/outs';
-import { potOdds } from '../engine/potodds';
+import { detectOutsToCategory, detectOutsVsHands, outProbabilities, heroAheadOfAll } from '../engine/outs';
+import { potOddsFromContributions } from '../engine/potodds';
 import { ruleOf2, ruleOf4, solomon, percentToOddsAgainst, formatOddsAgainst } from '../engine/shortcuts';
 import { runoutCount, type EquityResult } from '../engine/enumerate';
 import { choose } from '../engine/math';
@@ -17,39 +17,54 @@ import { Working, Step } from './Working';
 
 const pct = (x: number, places = 1) => `${(x * 100).toFixed(places)}%`;
 
+const MAX_OPPONENTS = 5;
+
 interface Parsed {
   hero: Card[];
   board: Card[];
-  villain: Card[];
+  /** Opponents with a hand entered, in the order added. Blank opponent fields are ignored. */
+  villains: Card[][];
   error: string | null;
 }
 
-function parseInputs(heroText: string, boardText: string, villainText: string): Parsed {
+function parseInputs(heroText: string, boardText: string, villainTexts: readonly string[]): Parsed {
   try {
     const hero = parseCards(heroText);
     const board = parseCards(boardText);
-    const villain = parseCards(villainText);
-    if (hero.length !== 0 && hero.length !== 2) return { hero, board, villain, error: 'Hero needs exactly two cards.' };
-    if (villain.length !== 0 && villain.length !== 2) return { hero, board, villain, error: 'Villain needs exactly two cards or none.' };
-    if (board.length > 5 || (board.length > 0 && board.length < 3)) return { hero, board, villain, error: 'Board must be empty, 3, 4 or 5 cards.' };
-    const all = [...hero, ...board, ...villain];
-    if (new Set(all).size !== all.length) return { hero, board, villain, error: 'A card appears twice.' };
-    return { hero, board, villain, error: null };
+    const entered = villainTexts.map((t) => parseCards(t)).filter((v) => v.length > 0);
+    const villains = entered.filter((v) => v.length === 2);
+    if (hero.length !== 0 && hero.length !== 2) return { hero, board, villains, error: 'Hero needs exactly two cards.' };
+    if (entered.length !== villains.length) return { hero, board, villains, error: 'Each opponent needs exactly two cards or none.' };
+    if (board.length > 5 || (board.length > 0 && board.length < 3)) return { hero, board, villains, error: 'Board must be empty, 3, 4 or 5 cards.' };
+    const all = [...hero, ...board, ...villains.flat()];
+    if (new Set(all).size !== all.length) return { hero, board, villains, error: 'A card appears twice.' };
+    return { hero, board, villains, error: null };
   } catch (e) {
-    return { hero: [], board: [], villain: [], error: e instanceof Error ? e.message : String(e) };
+    return { hero: [], board: [], villains: [], error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+interface Contribution {
+  label: string;
+  amount: string;
+}
+
+const villainName = (i: number, n: number) => (n === 1 ? 'Villain' : `Villain ${i + 1}`);
 
 export function SandboxView() {
   const [heroText, setHeroText] = useState('Ah 7h');
   const [boardText, setBoardText] = useState('Kh 9h 2c');
-  const [villainText, setVillainText] = useState('Kc Kd');
-  const [potText, setPotText] = useState('100');
+  const [villainTexts, setVillainTexts] = useState<string[]>(['Kc Kd']);
+  const [contributions, setContributions] = useState<Contribution[]>([
+    { label: 'Blinds and folded players', amount: '30' },
+    { label: 'Called before the flop', amount: '70' },
+  ]);
   const [betText, setBetText] = useState('50');
   const [outsOverride, setOutsOverride] = useState<string>('');
   const [taintedText, setTaintedText] = useState('0');
-  const [equity, setEquity] = useState<EquityResult | null>(null);
-  const [progress, setProgress] = useState<[number, number] | null>(null);
+  // Hero's equity against the first k opponents, k = 1..n. The last entry is the full multiway result.
+  const [ladder, setLadder] = useState<EquityResult[]>([]);
+  const [progress, setProgress] = useState<{ step: number; done: number; total: number } | null>(null);
   const [equityError, setEquityError] = useState<string | null>(null);
   const [rangePctText, setRangePctText] = useState('20');
   const [rangeEquity, setRangeEquity] = useState<RangeEquity | null>(null);
@@ -59,67 +74,86 @@ export function SandboxView() {
   const [presetName, setPresetName] = useState<string | null>(null);
   const [playersBehindText, setPlayersBehindText] = useState('0');
 
-  const parsed = useMemo(() => parseInputs(heroText, boardText, villainText), [heroText, boardText, villainText]);
-  const { hero, board, villain } = parsed;
-  const pot = Number(potText);
+  const parsed = useMemo(() => parseInputs(heroText, boardText, villainTexts), [heroText, boardText, villainTexts]);
+  const { hero, board, villains } = parsed;
+  const opponents = villains.length;
+  const multiway = opponents >= 2;
+  const amounts = contributions.map((c) => (c.amount.trim() === '' ? 0 : Number(c.amount)));
   const bet = Number(betText);
-  const potOk = Number.isFinite(pot) && pot >= 0 && Number.isFinite(bet) && bet > 0;
-  const po = potOk ? potOdds(pot, bet) : null;
+  const potOk = amounts.every((a) => Number.isFinite(a) && a >= 0) && Number.isFinite(bet) && bet > 0;
+  const po = potOk ? potOddsFromContributions(amounts, bet) : null;
+  const pot = po ? po.pot : 0;
+  const potFormula = contributions.length > 1 ? amounts.map((a) => num(a, 1)).join(' + ') : null;
+
+  const setVillainText = (i: number, text: string) => setVillainTexts(villainTexts.map((t, j) => (j === i ? text : t)));
+  const setContribution = (i: number, patch: Partial<Contribution>) => setContributions(contributions.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
   const ready = parsed.error === null && hero.length === 2;
   const onFlopOrTurn = ready && (board.length === 3 || board.length === 4);
 
   // Out detection.
-  const outsVsVillain = onFlopOrTurn && villain.length === 2 ? detectOutsVsHand(hero, villain, board) : null;
+  const villainCards = villains.flat();
+  const outsVsVillain = onFlopOrTurn && opponents > 0 ? detectOutsVsHands(hero, villains, board) : null;
   const drawRows = onFlopOrTurn
-    ? DRAW_TARGETS.map((t) => ({ target: t, outs: detectOutsToCategory(hero, board, t.category, villain) })).filter((r) => r.outs.count > 0 && isGenuineDraw(hero, board, r.target.category, r.outs))
+    ? DRAW_TARGETS.map((t) => ({ target: t, outs: detectOutsToCategory(hero, board, t.category, villainCards) })).filter((r) => r.outs.count > 0 && isGenuineDraw(hero, board, r.target.category, r.outs))
     : [];
+  const beatLabel = multiway ? 'cards that beat every villain' : 'cards that beat villain';
   const detectedOuts = outsVsVillain ? outsVsVillain.count : (drawRows[0]?.outs.count ?? 0);
-  const detectedLabel = outsVsVillain ? 'cards that beat villain' : drawRows[0] ? `to ${drawRows[0].target.label}` : 'none detected';
+  const detectedLabel = outsVsVillain ? beatLabel : drawRows[0] ? `to ${drawRows[0].target.label}` : 'none detected';
   const rawOuts = outsOverride.trim() === '' ? detectedOuts : Math.max(0, Math.floor(Number(outsOverride) || 0));
   const tainted = Math.min(rawOuts, Math.max(0, Math.floor(Number(taintedText) || 0)));
   const outs = rawOuts - tainted;
-  const deadCount = villain.length === 2 ? 2 : 0;
+  const deadCount = villainCards.length;
   const probs = onFlopOrTurn && outs <= 52 - 2 - board.length - deadCount ? outProbabilities(outs, board.length as 3 | 4, deadCount) : null;
   const r2 = probs ? ruleOf2(outs, probs.unseen) : null;
   const r4 = probs && probs.cardsToCome === 2 ? ruleOf4(outs, probs.unseen) : null;
   const sol = probs && probs.cardsToCome === 2 ? solomon(outs, probs.unseen) : null;
 
-  // Exact equity via the worker whenever hero and villain are both set.
-  const equityKey = ready && villain.length === 2 ? `${formatCards(hero)}|${formatCards(villain)}|${formatCards(board)}` : '';
+  // Exact equity via the worker whenever hero and at least one villain are set.
+  // Opponents are added one at a time, so hero's equity can be watched as the field grows.
+  const equityKey = ready && opponents > 0 ? `${formatCards(hero)}|${villains.map((v) => formatCards(v)).join('/')}|${formatCards(board)}` : '';
   useEffect(() => {
-    setEquity(null);
+    setLadder([]);
     setEquityError(null);
     setProgress(null);
     if (!equityKey) return;
-    const job = computeEquity([hero, villain], board, [], (done, total) => setProgress([done, total]));
     let cancelled = false;
-    job.promise
-      .then((r) => {
-        if (!cancelled) {
-          setEquity(r);
-          setProgress(null);
-        }
-      })
-      .catch((e: Error) => {
-        if (!cancelled) setEquityError(e.message);
-      });
+    let current: { cancel: () => void } | null = null;
+    const run = async () => {
+      const results: EquityResult[] = [];
+      for (let k = 1; k <= villains.length; k++) {
+        if (cancelled) return;
+        const job = computeEquity([hero, ...villains.slice(0, k)], board, [], (done, total) => {
+          if (!cancelled) setProgress({ step: k, done, total });
+        });
+        current = job;
+        const r = await job.promise;
+        if (cancelled) return;
+        results.push(r);
+        setLadder([...results]);
+      }
+      setProgress(null);
+    };
+    run().catch((e: Error) => {
+      if (!cancelled) setEquityError(e.message);
+    });
     return () => {
       cancelled = true;
-      job.cancel();
+      current?.cancel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [equityKey]);
+  const equity = ladder.length === opponents && opponents > 0 ? ladder[ladder.length - 1]! : null;
 
   const heroNow = ready && board.length >= 3 ? describeScore(evaluate([...hero, ...board])) : null;
-  const villNow = ready && villain.length === 2 && board.length >= 3 ? describeScore(evaluate([...villain, ...board])) : null;
-  const ahead = ready && villain.length === 2 && board.length >= 3 ? heroAhead(hero, villain, board) : null;
+  const villNow = ready && board.length >= 3 ? villains.map((v) => describeScore(evaluate([...v, ...board]))) : [];
+  const ahead = ready && opponents > 0 && board.length >= 3 ? heroAheadOfAll(hero, villains, board) : null;
 
   // Equity against a range, a minimal Phase 2 stand-in for a full range picker:
   // whenever no specific villain hand is given, treat the range width slider
   // in the villain profile panel as the villain's holdings.
   const rangeFraction = Math.min(1, Math.max(0.01, (Number(rangePctText) || 0) / 100));
-  const rangeKey = ready && villain.length !== 2 && [0, 3, 4, 5].includes(board.length) ? `${formatCards(hero)}|${formatCards(board)}|${rangeFraction}` : '';
+  const rangeKey = ready && opponents === 0 && [0, 3, 4, 5].includes(board.length) ? `${formatCards(hero)}|${formatCards(board)}|${rangeFraction}` : '';
   useEffect(() => {
     setRangeEquity(null);
     setRangeError(null);
@@ -172,14 +206,6 @@ export function SandboxView() {
           <input value={boardText} onInput={(e) => setBoardText((e.target as HTMLInputElement).value)} placeholder="Qh 7c 2d" />
         </label>
         <label>
-          Villain
-          <input value={villainText} onInput={(e) => setVillainText((e.target as HTMLInputElement).value)} placeholder="optional" />
-        </label>
-        <label>
-          Pot before the bet
-          <input value={potText} inputMode="decimal" onInput={(e) => setPotText((e.target as HTMLInputElement).value)} />
-        </label>
-        <label>
           Bet faced
           <input value={betText} inputMode="decimal" onInput={(e) => setBetText((e.target as HTMLInputElement).value)} />
         </label>
@@ -191,6 +217,51 @@ export function SandboxView() {
           Tainted outs
           <input value={taintedText} inputMode="numeric" onInput={(e) => setTaintedText((e.target as HTMLInputElement).value)} />
         </label>
+        <fieldset class="sandbox-list">
+          <legend>Opponents</legend>
+          {villainTexts.map((t, i) => (
+            <div class="sandbox-row" key={i}>
+              <label>
+                {villainName(i, villainTexts.length)}
+                <input value={t} onInput={(e) => setVillainText(i, (e.target as HTMLInputElement).value)} placeholder="optional" />
+              </label>
+              {villainTexts.length > 1 && (
+                <button type="button" onClick={() => setVillainTexts(villainTexts.filter((_, j) => j !== i))} aria-label={`Remove ${villainName(i, villainTexts.length)}`}>
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+          {villainTexts.length < MAX_OPPONENTS && (
+            <button type="button" onClick={() => setVillainTexts([...villainTexts, ''])}>
+              Add opponent
+            </button>
+          )}
+        </fieldset>
+        <fieldset class="sandbox-list">
+          <legend>Pot before the bet, by where it came from</legend>
+          {contributions.map((c, i) => (
+            <div class="sandbox-row" key={i}>
+              <label class="grow">
+                Source
+                <input value={c.label} onInput={(e) => setContribution(i, { label: (e.target as HTMLInputElement).value })} />
+              </label>
+              <label>
+                Amount
+                <input value={c.amount} inputMode="decimal" onInput={(e) => setContribution(i, { amount: (e.target as HTMLInputElement).value })} />
+              </label>
+              {contributions.length > 1 && (
+                <button type="button" onClick={() => setContributions(contributions.filter((_, j) => j !== i))} aria-label={`Remove ${c.label || 'contribution'}`}>
+                  Remove
+                </button>
+              )}
+            </div>
+          ))}
+          <button type="button" onClick={() => setContributions([...contributions, { label: 'Caller ahead of you', amount: betText }])}>
+            Add contribution
+          </button>
+          <p class="muted">Total {po ? num(pot, 1) : '—'}. Money from folded players and calls ahead of you is dead money: it sweetens your price.</p>
+        </fieldset>
         {parsed.error && <p class="error">{parsed.error}</p>}
       </section>
 
@@ -198,10 +269,13 @@ export function SandboxView() {
         <section class="sandbox-cards">
           <CardRow label="You" cards={hero} />
           {board.length > 0 && <CardRow label="Board" cards={board} />}
-          {villain.length === 2 && <CardRow label="Villain" cards={villain} />}
+          {villains.map((v, i) => (
+            <CardRow key={i} label={villainName(i, opponents)} cards={v} />
+          ))}
           {heroNow && (
             <p class="now">
-              You: {heroNow}.{villNow ? ` Villain: ${villNow}. You are ${ahead ? 'ahead' : 'behind or tied'}.` : ''}
+              You: {heroNow}.{villNow.map((d, i) => ` ${villainName(i, opponents)}: ${d}.`).join('')}
+              {ahead !== null ? ` You are ${ahead ? (multiway ? 'ahead of everyone' : 'ahead') : 'behind or tied'}.` : ''}
             </p>
           )}
         </section>
@@ -218,7 +292,7 @@ export function SandboxView() {
                   <tbody>
                     {outsVsVillain && (
                       <tr>
-                        <th>Cards that beat villain after the next card</th>
+                        <th>{multiway ? 'Cards that beat every villain' : 'Cards that beat villain'} after the next card</th>
                         <td>{outsVsVillain.count}</td>
                       </tr>
                     )}
@@ -237,6 +311,12 @@ export function SandboxView() {
                     </tr>
                   </tbody>
                 </table>
+                {multiway && (
+                  <p class="muted">
+                    Multiway, discount your outs. A card that completes your draw is more likely to complete someone else's better hand.
+                    {outsVsVillain && drawRows[0] ? ` Here the raw draw has ${drawRows[0].outs.count}, and ${outsVsVillain.count} beat every villain.` : ' Set tainted outs before trusting the draw figures.'}
+                  </p>
+                )}
                 {probs && (
                   <table>
                     <tbody>
@@ -287,7 +367,7 @@ export function SandboxView() {
                 <Working>
                   {outsVsVillain && (
                     <Step
-                      text={`Every unseen card is dealt as the next card and both hands re-evaluated. Cards that put you ahead: ${outsVsVillain.count === 0 ? 'none' : formatCards(outsVsVillain.outs)}.`}
+                      text={`Every unseen card is dealt as the next card and every hand re-evaluated. Cards that put you ahead${multiway ? ' of all of them' : ''}: ${outsVsVillain.count === 0 ? 'none' : formatCards(outsVsVillain.outs)}.`}
                     />
                   )}
                   {drawRows.map((r) => (
@@ -314,7 +394,7 @@ export function SandboxView() {
 
           <section class="panel">
             <h3>Exact equity</h3>
-            {villain.length !== 2 && (
+            {opponents === 0 && (
               <>
                 <label>
                   Villain range, top
@@ -347,14 +427,14 @@ export function SandboxView() {
                 </Working>
               </>
             )}
-            {villain.length === 2 && (
+            {opponents > 0 && (
               <>
                 {progress && !equity && (
                   <p class="muted">
-                    Enumerating {progress[1].toLocaleString()} runouts: {Math.round((100 * progress[0]) / progress[1])}%
+                    {multiway ? `Against ${progress.step} of ${opponents} opponents: e` : 'E'}numerating {progress.total.toLocaleString()} runouts: {Math.round((100 * progress.done) / progress.total)}%
                   </p>
                 )}
-                {!progress && !equity && !equityError && <p class="muted">Enumerating {runoutCount([hero, villain], board).toLocaleString()} runouts...</p>}
+                {!progress && !equity && !equityError && <p class="muted">Enumerating {runoutCount([hero, ...villains], board).toLocaleString()} runouts...</p>}
                 {equityError && <p class="error">{equityError}</p>}
                 {equity && (
                   <table>
@@ -370,7 +450,7 @@ export function SandboxView() {
                     <tbody>
                       {equity.hands.map((h, i) => (
                         <tr key={i}>
-                          <th>{i === 0 ? 'You' : 'Villain'}</th>
+                          <th>{i === 0 ? 'You' : villainName(i - 1, opponents)}</th>
                           <td>{pct(h.win)}</td>
                           <td>{pct(h.tie)}</td>
                           <td>{pct(h.loss)}</td>
@@ -380,11 +460,30 @@ export function SandboxView() {
                     </tbody>
                   </table>
                 )}
+                {multiway && ladder.length > 0 && (
+                  <>
+                    <h4>Your equity as opponents are added</h4>
+                    <table>
+                      <tbody>
+                        {ladder.map((r, k) => (
+                          <tr key={k}>
+                            <th>{k === 0 ? 'Against villain 1' : `Against villains 1 to ${k + 1}`}</th>
+                            <td>{pct(r.hands[0]!.equity, 2)}</td>
+                            <td class="muted">{k === 0 ? '' : `${r.hands[0]!.equity >= ladder[k - 1]!.hands[0]!.equity ? '+' : ''}${((r.hands[0]!.equity - ladder[k - 1]!.hands[0]!.equity) * 100).toFixed(1)} pts`}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                )}
                 <Working>
                   <Step
-                    text={`All ${runoutCount([hero, villain], board).toLocaleString()} ways to complete the board are dealt out. Each hand's best five cards from seven are scored. Equity is wins plus half of ties, divided by runouts.`}
+                    text={`All ${runoutCount([hero, ...villains], board).toLocaleString()} ways to complete the board are dealt out. Each hand's best five cards from seven are scored. Equity is wins plus half of ties, divided by runouts.`}
                   />
                   {equity && <Step text="Equities sum to one." result={pct(equity.hands.reduce((a, h) => a + h.equity, 0), 4)} />}
+                  {multiway && (
+                    <Step text="Each opponent is added to the same hand and board and the enumeration rerun. A hand that is a favourite heads-up is often an underdog against three." />
+                  )}
                   {probs && heroEquity !== null && (
                     <Step
                       text="Compare with the out-based figure. The difference is what outs miss: villain improving, running cards, ties, and hero winning without hitting."
@@ -403,6 +502,24 @@ export function SandboxView() {
               <>
                 <table>
                   <tbody>
+                    {contributions.map((c, i) => (
+                      <tr key={i}>
+                        <th>{c.label || `Contribution ${i + 1}`}</th>
+                        <td>
+                          {num(amounts[i]!, 1)} <span class="muted">({pct(amounts[i]! / (pot + bet), 0)} of what you can win)</span>
+                        </td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <th>Bet you face</th>
+                      <td>
+                        {num(bet, 1)} <span class="muted">({pct(bet / (pot + bet), 0)})</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <table>
+                  <tbody>
                     <tr>
                       <th>Odds offered</th>
                       <td>{formatOddsAgainst(po.oddsOffered, 2)}</td>
@@ -417,7 +534,7 @@ export function SandboxView() {
                     </tr>
                     <tr>
                       <th>Minimum defence frequency</th>
-                      <td>{pct(po.mdf)}</td>
+                      <td>{multiway ? 'heads-up only' : pct(po.mdf)}</td>
                     </tr>
                     <tr>
                       <th>Alpha</th>
@@ -432,10 +549,15 @@ export function SandboxView() {
                   </p>
                 )}
                 <Working>
+                  {potFormula && <Step text="Pot before the bet: every contribution added up. The formula is the same as heads-up; only the inputs change." formula={potFormula} result={num(pot, 1)} />}
                   <Step text="Final pot if you call." formula={`${pot} + ${bet} + ${bet}`} result={String(po.finalPot)} />
                   <Step text="Break-even equity: your call over the final pot." formula={`${bet} / ${po.finalPot}`} result={pct(po.breakEven, 2)} />
                   <Step text="Odds offered: what is in the middle against what you pay." formula={`(${pot} + ${bet}) : ${bet}`} result={formatOddsAgainst(po.oddsOffered, 2)} />
-                  <Step text="Minimum defence frequency: pot over pot plus bet. A heads-up construct." formula={`${pot} / (${pot} + ${bet})`} result={pct(po.mdf, 2)} />
+                  {multiway ? (
+                    <Step text="Minimum defence frequency is a heads-up construct. Multiway the defence burden is shared, and no single player's continuing frequency follows from the formula, so none is shown." />
+                  ) : (
+                    <Step text="Minimum defence frequency: pot over pot plus bet. A heads-up construct." formula={`${pot} / (${pot} + ${bet})`} result={pct(po.mdf, 2)} />
+                  )}
                   <Step text="Alpha: how often a bluff of this size must work." formula={`${bet} / (${pot} + ${bet})`} result={pct(po.alpha, 2)} />
                 </Working>
               </>

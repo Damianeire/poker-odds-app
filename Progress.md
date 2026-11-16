@@ -15,6 +15,27 @@ Drills 1 to 8 with the shared Drill interface, seeded RNG, answer parsing in per
 
 UI: drill view with timer, session statistics and keyboard flow; sandbox with worker-based enumeration; live tables; four-colour deck toggle.
 
-## Next: Phase 2
+## Phase 2, depth (2026-11-16)
 
-EV, implied odds, combinatorics and blockers, multiway support, villain profiles with a percentage range selector, drills 9 to 22, learn content, Leitner scheduling, persistence with export and import, timed mode, EV bankroll mode.
+Complete and green: `npm run test` passes (346 tests), `npm run build` succeeds.
+
+Engine
+- ev.ts (call, bluff and semi-bluff EV, bluff against n opponents folding independently), implied.ts (implied and reverse implied odds, set mining)
+- combos.ts (combination counting with blockers, flop and preflop probabilities checked against brute force)
+- ranges.ts (static starting-hand ranking, top-X% range, equity against a range), profile.ts (four-parameter villain profile, presets, raise-behind discount)
+- outs.ts gains detectOutsVsHands and heroAheadOfAll for outs that beat every opponent
+- potodds.ts takes the pot as a list of contributions
+
+Drills 9 to 22, plus 23 to 26 added to the catalogue later. Drills are numbered in teaching order in the app. Modules open one at a time, each once every drill in the previous module passes level 1.
+
+Learn content for all nine modules, every figure interpolated from the engine. Glossary.
+
+Progress: Leitner boxes (1, 2, 4, 8, 16 days), per-drill attempts, accuracy, median time and rolling signed error, weakest concepts ranked, calibration score. One versioned localStorage key, JSON export and import, and the PQ1 progress code with `#code=` links.
+
+Modes: Timed Mode (twenty questions, accuracy and median time, history) and EV Bankroll mode. Settings tab for the drill timer, level progression and resume.
+
+Sandbox, multiway: up to five opponents, added one at a time, with hero's equity shown at each step. Outs count only cards that beat every opponent, with a prompt to discount draw outs. The pot is entered as a list of contributions, each shown as a share of what can be won. MDF is shown as heads-up only when there is more than one opponent. Villain profile sliders with presets, and a players-behind input for the raise-behind discount.
+
+## Next: Phase 3 (optional)
+
+Variance mode with paired EV and results curves, boss rounds, full range notation parsing (`JJ+, AQs+, KQo`), seed sharing for two-player comparison, the tournament module, and an Obsidian plugin wrapper if wanted.

@@ -1,6 +1,6 @@
 # Poker Odds Trainer
 
-Full specification: ./SPEC.md
+Full specification: ./Spec.md
 Read it before starting any new module. It is the source of truth
 for scope, formulas, curriculum and phasing.
 
@@ -10,7 +10,7 @@ for scope, formulas, curriculum and phasing.
   engine at runtime. Published odds charts are test fixtures only.
 - `src/engine/` has no DOM imports and no framework imports. Pure
   TypeScript, no dependencies.
-- No new feature lands without tests. See SPEC.md section 9 for the
+- No new feature lands without tests. See Spec.md section 9 for the
   required assertions.
 - Hold'em only. Omaha is permanently out of scope.
 - Do not proceed to Phase 2 until the Phase 1 suite is green.

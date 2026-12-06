@@ -14,10 +14,12 @@ export function loadState(): ProgressState {
   }
 }
 
-export function saveState(state: ProgressState): void {
+/** Save progress. Returns false when storage is full or blocked, so the UI can say progress will not survive a reload. */
+export function saveState(state: ProgressState): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, exportJson(state));
+    return true;
   } catch {
-    // Storage unavailable; progress lives for this session only.
+    return false;
   }
 }

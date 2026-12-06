@@ -22,11 +22,9 @@ A local-first web app that teaches and drills the mathematics of No Limit Texas 
 - The engine is dependency-free and can be lifted out.
 - Every figure has a Show Working control that expands its derivation.
 
-## Phase 1 status
+## Status
 
-Built: card model, 5 to 7 card evaluator, exact enumerator, Monte Carlo with confidence interval, out detection and out probabilities, shortcuts with signed error, pot odds and defence frequencies, drills 1 to 8, sandbox, live reference tables.
-
-Not yet built (Phase 2): EV, implied odds, combinatorics, ranges and villain profiles, learn content, Leitner scheduling and persistence, timed mode, EV bankroll mode.
+Phase 1 (the engine, drills 1 to 8, sandbox, live tables) and Phase 2 (EV, implied odds, combinatorics, ranges and villain profiles, learn content, spaced repetition and persistence, timed mode, EV bankroll mode, drills 9 to 26, multiway sandbox) are built, with 346 passing tests. Phase 3 is optional. See [Progress.md](Progress.md) for the detailed record and what is left.
 
 ## Keyboard
 

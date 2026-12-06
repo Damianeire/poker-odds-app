@@ -17,7 +17,7 @@ UI: drill view with timer, session statistics and keyboard flow; sandbox with wo
 
 ## Phase 2, depth (2026-11-16)
 
-Complete and green: `npm run test` passes (346 tests), `npm run build` succeeds.
+Complete and green: `npm run test` passes (351 tests), `npm run build` succeeds.
 
 Engine
 - ev.ts (call, bluff and semi-bluff EV, bluff against n opponents folding independently), implied.ts (implied and reverse implied odds, set mining)
@@ -39,3 +39,10 @@ Sandbox, multiway: up to five opponents, added one at a time, with hero's equity
 ## Next: Phase 3 (optional)
 
 Variance mode with paired EV and results curves, boss rounds, full range notation parsing (`JJ+, AQs+, KQo`), seed sharing for two-player comparison, the tournament module, and an Obsidian plugin wrapper if wanted.
+
+## Review fixes (2026-12-06)
+
+- Claude.md now points at Spec.md (case matters on Linux). README status brought up to date.
+- Progress saving reports failure: a banner appears when localStorage is full or blocked, instead of losing progress silently.
+- Progress codes and #code= links are refused when they inflate beyond 4 MB.
+- New tests: persist.test.ts (4) and an oversized-code test, 351 in total.

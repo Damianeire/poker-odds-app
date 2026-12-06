@@ -35,9 +35,30 @@ function fromBase64Url(text: string): Uint8Array {
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 
-async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-  const out = new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(stream));
-  return new Uint8Array(await out.arrayBuffer());
+/** Largest unpacked progress state accepted. Real states are tens of kilobytes; this stops a crafted link from inflating without limit. */
+export const MAX_UNPACKED_BYTES = 4 * 1024 * 1024;
+
+async function pipe(bytes: Uint8Array, stream: CompressionStream | DecompressionStream, limit = Infinity): Promise<Uint8Array> {
+  const reader = new Blob([bytes as BlobPart]).stream().pipeThrough(stream).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      throw new Error('too large');
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
 }
 
 /** Response times to 100 ms and errors to 0.1 points, the precision the app shows. Much smaller codes. */
@@ -67,9 +88,9 @@ export async function decodeProgress(code: string): Promise<ProgressState> {
   if (crc32(packed) !== parseInt(parts[2]!, 16)) throw new Error('The code has a typo or is cut short. Check it against the original.');
   let json: string;
   try {
-    json = new TextDecoder().decode(await pipe(packed, new DecompressionStream('deflate-raw')));
+    json = new TextDecoder().decode(await pipe(packed, new DecompressionStream('deflate-raw'), MAX_UNPACKED_BYTES));
   } catch {
-    throw new Error('The code could not be unpacked.');
+    throw new Error('The code could not be unpacked, or is far larger than any real progress.');
   }
   return importJson(json);
 }

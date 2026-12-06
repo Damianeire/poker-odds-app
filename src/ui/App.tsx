@@ -7,7 +7,7 @@ import { SandboxView } from './SandboxView';
 import { TablesView } from './TablesView';
 import { ProgressView } from './ProgressView';
 import { SettingsView } from './SettingsView';
-import { useProgress } from './progress';
+import { didSaveFail, useProgress } from './progress';
 import { RestorePrompt } from './RestorePrompt';
 import { codeFromHash, decodeProgress } from '../srs/code';
 import { type ProgressState } from '../srs/store';
@@ -64,6 +64,14 @@ export function App() {
           ))}
         </nav>
       </header>
+      {didSaveFail() && (
+        <div class="link-banner panel">
+          <p class="error">
+            Progress could not be saved in this browser (storage is full or blocked, for example in private browsing). It will be lost when
+            you close or reload the page. Make a progress code on the Progress tab to keep it.
+          </p>
+        </div>
+      )}
       {(linked || linkError) && (
         <div class="link-banner panel">
           {linked && <RestorePrompt incoming={linked} onDone={() => setLinked(null)} />}

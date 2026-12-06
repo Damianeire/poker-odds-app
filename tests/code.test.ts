@@ -116,3 +116,22 @@ describe('progress code', () => {
     expect(codeFromHash('')).toBeNull();
   });
 });
+
+describe('oversized codes', () => {
+  function crc32(bytes: Uint8Array): number {
+    let c = 0xffffffff;
+    for (const b of bytes) {
+      c ^= b;
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  it('refuses a code that inflates far beyond any real progress state', async () => {
+    const big = new Uint8Array(20 * 1024 * 1024); // 20 MB of zeros compresses to a few kilobytes
+    const packed = new Uint8Array(await new Response(new Blob([big]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+    const b64 = btoa(String.fromCharCode(...packed)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const code = `${CODE_PREFIX}.${b64}.${crc32(packed).toString(16).padStart(8, '0')}`;
+    await expect(decodeProgress(code)).rejects.toThrow(/larger than any real progress/);
+  });
+});

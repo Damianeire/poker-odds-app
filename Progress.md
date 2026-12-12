@@ -17,7 +17,7 @@ UI: drill view with timer, session statistics and keyboard flow; sandbox with wo
 
 ## Phase 2, depth (2026-11-16)
 
-Complete and green: `npm run test` passes (351 tests), `npm run build` succeeds.
+Complete and green: `npm run test` passes (346 tests), `npm run build` succeeds.
 
 Engine
 - ev.ts (call, bluff and semi-bluff EV, bluff against n opponents folding independently), implied.ts (implied and reverse implied odds, set mining)

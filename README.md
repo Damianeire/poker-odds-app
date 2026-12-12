@@ -24,7 +24,7 @@ A local-first web app that teaches and drills the mathematics of No Limit Texas 
 
 ## Status
 
-Phase 1 (the engine, drills 1 to 8, sandbox, live tables) and Phase 2 (EV, implied odds, combinatorics, ranges and villain profiles, learn content, spaced repetition and persistence, timed mode, EV bankroll mode, drills 9 to 26, multiway sandbox) are built, with 346 passing tests. Phase 3 is optional. See [Progress.md](Progress.md) for the detailed record and what is left.
+Phase 1 (the engine, drills 1 to 8, sandbox, live tables) and Phase 2 (EV, implied odds, combinatorics, ranges and villain profiles, learn content, spaced repetition and persistence, timed mode, EV bankroll mode, drills 9 to 26, multiway sandbox) are built, with 351 passing tests. Phase 3 is optional. See [Progress.md](Progress.md) for the detailed record and what is left.
 
 ## Keyboard
 

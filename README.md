@@ -13,6 +13,9 @@ A local-first web app that teaches and drills the mathematics of No Limit Texas 
 
     src/engine/    pure TypeScript, no DOM or framework imports
     src/drills/    one module per drill type, shared Drill interface
+    src/content/   Learn pages for modules M1 to M9, and the glossary
+    src/game/      EV Bankroll mode
+    src/srs/       progress state, spaced repetition, timed mode, localStorage and progress codes
     src/ui/        Preact views, the equity web worker, styles
     tests/         engine and drill tests
 
@@ -24,7 +27,7 @@ A local-first web app that teaches and drills the mathematics of No Limit Texas 
 
 ## Status
 
-Phase 1 (the engine, drills 1 to 8, sandbox, live tables) and Phase 2 (EV, implied odds, combinatorics, ranges and villain profiles, learn content, spaced repetition and persistence, timed mode, EV bankroll mode, drills 9 to 26, multiway sandbox) are built, with 346 passing tests. Phase 3 is optional. See [Progress.md](Progress.md) for the detailed record and what is left.
+Phase 1 (the engine, drills 1 to 8, sandbox, live tables) and Phase 2 (EV, implied odds, combinatorics, ranges and villain profiles, learn content, spaced repetition and persistence, timed mode, EV bankroll mode, drills 9 to 26, multiway sandbox) are built, with 351 passing tests. Phase 3 is optional. See [Progress.md](Progress.md) for the detailed record and what is left.
 
 ## Keyboard
 
